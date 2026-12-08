@@ -20,12 +20,17 @@ substitutions:
   servo_pot_pin: GPIO18
   servo_pin: GPIO8
 
+  light_switch_pin: GPIO40
+  storage_lights_pin: GPIO41
+
+
   DS18B20_02: "0x0a3c01d6077f2128" 
   DS18B20_03: "0xfd3c01d60725b328" 
   DS18B20_04: "0x5b3c01d607cabd28"
   DS18B20_05: "0x343c01d6076b0428"
 
 #  19, 20, 3
+# 0, 1, 2, 39, 38, 21, 46
 
 external_components: 
   - source:
@@ -102,6 +107,15 @@ output:
     pin: $motor_dir_B
     id: motor_dir_2
   - {platform: ledc, id: servo_output, pin: $servo_pin, frequency: 200 Hz}
+  - {platform: ledc, id: storage_lights_output, pin: $storage_lights_pin, frequency: 240 Hz}
+
+light:
+  - platform: monochromatic
+    id: storage_room_light
+    name: "storage room light"
+    output: storage_lights_output
+    initial_state: { state: OFF }
+    restore_state : none
 
 globals:
   - { id: speed, type: float, initial_value: "0.5" }
@@ -119,6 +133,18 @@ binary_sensor:
     pin: { number: $stop_1, mode: { input: true, pulldown : true } }
     filters: [ delayed_on_off: 100ms]
     entity_category: "diagnostic"
+  - platform: gpio
+    name: "Light switch"
+    id: light_switch_sensor
+    pin: { number: $light_switch_pin, mode: { input: true, pulldown : true } }
+    filters: [ delayed_on_off: 100ms]
+    trigger_on_initial_state: True
+    on_state: 
+      then:
+        - light.control:
+            id: storage_room_light
+            state: !lambda 'return x;'
+    # entity_category: "diagnostic"
 
 cover:
   - platform: endstop

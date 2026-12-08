@@ -42,10 +42,9 @@ namespace servo_garage_door {
 
 
         void send_uart_frame_(servoMoveDirection direction, uint32_t steps, uint32_t max_speed, uint32_t acceleration, uint8_t interrupt_pin_function);
-        static uint32_t crc32_(const uint8_t *data, size_t length);
         static void write_u32_le_(uint8_t *destination, uint32_t value);
         static void write_u32_msb_(uint8_t *destination, uint32_t value);
-        void read_log_message(commandType log_type);
+        void read_log_message(std::optional<commandType> log_type);
         void read_uart_reply();
         void empty_uart_buffer_until_new_command();
 

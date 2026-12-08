@@ -1,13 +1,16 @@
 substitutions:
-  device_name: central-return-damper
+  device_name: erv-return-box
   eth_cs: GPIO9
   eth_clk: GPIO10
   eth_miso: GPIO11
   eth_mosi: GPIO12
   eth_int: GPIO13
   eth_rst: GPIO14
-  man_door_lock_pin: GPIO19
+  man_door_lock_pin: GPIO18
+  touch_pad_pin: GPIO8
 
+  scl_pin: GPIO20
+  sda_pin: GPIO19
 
 external_components:
   - source:
@@ -41,7 +44,28 @@ ota:
   password: ""
 
 logger:
-  level: info
+  level: DEBUG
+  logs:
+    sensor: WARN
+    button: INFO
+    wifi: INFO
+    adc: INFO
+    adc.common: INFO
+    adc.esp32: INFO
+    ntc: INFO
+    mdns: INFO
+    climate: INFO
+    resistance: INFO
+    ledc.output: INFO
+    homeassistant.text_sensor: INFO
+    pid.sensor: INFO
+    esp32_touch: INFO
+
+i2c:
+  - id: bus_a
+    sda: $sda_pin
+    scl: $scl_pin
+    scan: true
 
 ethernet:
   type: W5500
@@ -112,8 +136,15 @@ binary_sensor:
   - platform: esp32_touch
     id: esp32_touch_pad
     name: "ESP32 Touch Pad"
-    pin: GPIO8
+    pin: $touch_pad_pin
     threshold: 100_000
+
+.defaultfilters:
+  - &moving_avg
+    sliding_window_moving_average:
+      window_size: 25
+      send_every: 30
+      send_first_at: 30
 
 sensor:
   - platform: template
@@ -122,25 +153,37 @@ sensor:
     lambda: |-
         return id(esp32_touch_pad).get_value();
     update_interval: 0.5s
-    filters: 
-      - sliding_window_moving_average:
-          window_size: 25
-          send_every: 30
-          send_first_at: 30
+    filters: [*moving_avg]
   - platform: template
     name: "Touch diff"
     device_class: "voltage"
     lambda: |-
         return id(esp32_touch_pad).get_difference();
     update_interval: 0.5s
-    filters: 
-      - sliding_window_moving_average:
-          window_size: 25
-          send_every: 30
-          send_first_at: 30
-
-
-
+    filters: [*moving_avg]
+  - platform: mlx90393
+    id: mlx
+    setup_priority: -100
+    x_axis:
+      name: "x"
+      resolution: DIV_2
+      # filters: [*moving_avg, delta: 20.0]
+    y_axis:
+      name: "y"
+      resolution: DIV_2
+      # filters: [*moving_avg, delta: 20.0]
+    z_axis:
+      name: "z"
+      resolution: DIV_2
+      # filters: [*moving_avg, delta: 20.0]
+    address: 0x18
+    i2c_id: bus_a
+    update_interval: 1000ms
+    temperature_compensation: true
+    gain: 1x
+    oversampling: 2
+    filter: 6
+    hallconf: 0xc
 
 
 

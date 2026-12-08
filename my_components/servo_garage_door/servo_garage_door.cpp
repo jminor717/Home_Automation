@@ -8,6 +8,9 @@
 #include <lib/cppcrc.h>
 
 
+#define _ZERO_ARR(array, len) \
+    std::fill((array), (array) + len, 0)
+
 namespace esphome {
 namespace servo_garage_door {
 
@@ -27,7 +30,8 @@ namespace servo_garage_door {
         // ESP_LOGI(TAG, "loop available: %02X", this->available() );
         auto aval = this->available();
         if(aval > 0 && this->looking_for_new_line){
-            this->read_log_message(this->current_log_type);
+            // we previously started looking for a log but did not find an EOL char continue emptying the buffer until one is found
+            this->read_log_message(std::nullopt);
         }
         else if (aval > 0) {
             uint8_t byte;
@@ -63,10 +67,10 @@ namespace servo_garage_door {
             uint8_t byte;
             if (this->peek_byte(&byte)) {
                 if (is_valid_command_type(byte)) {
-                    return;
+                    return; // found a valid command, return
                 }
                 if (!this->read_byte(&byte)) {
-                    return;
+                    return; // return if no byte was read, shouldn't happen but ¯\_(ツ)_/¯
                 }
                 avail--;
                 continue;
@@ -87,21 +91,21 @@ namespace servo_garage_door {
             case commandType::COMMAND_ACK:
                 ESP_LOGI(TAG, "STM32->: Command ACK received");
                 memcpy(this->running_command, this->in_flight_command, UART_FRAME_SIZE);
-                std::fill(this->in_flight_command, this->in_flight_command + UART_FRAME_SIZE, 0);
+                _ZERO_ARR(this->in_flight_command, UART_FRAME_SIZE);
                 break;
             case commandType::COMMAND_NAK:
                 ESP_LOGI(TAG, "STM32->: Command NAK received");
-                std::fill(this->running_command, this->running_command + UART_FRAME_SIZE, 0);
+                _ZERO_ARR(this->running_command, UART_FRAME_SIZE);
                 break;
             case commandType::COMMAND_FORMAT_ERROR:
                 ESP_LOGI(TAG, "STM32->: Command format error received");
-                std::fill(this->running_command, this->running_command + UART_FRAME_SIZE, 0);
-                std::fill(this->in_flight_command, this->in_flight_command + UART_FRAME_SIZE, 0);
+                _ZERO_ARR(this->running_command, UART_FRAME_SIZE);
+                _ZERO_ARR(this->in_flight_command, UART_FRAME_SIZE);
                 break;
             case commandType::MOVE_SUCCESS:
                 ESP_LOGI(TAG, "STM32->: Move success received");
-                std::fill(this->running_command, this->running_command + UART_FRAME_SIZE, 0);
-                std::fill(this->in_flight_command, this->in_flight_command + UART_FRAME_SIZE, 0);
+                _ZERO_ARR(this->running_command, UART_FRAME_SIZE);
+                _ZERO_ARR(this->in_flight_command, UART_FRAME_SIZE);
                 break;
             }
         }
@@ -109,13 +113,22 @@ namespace servo_garage_door {
 
     }
 
-    void ServoGarageDoor::read_log_message(commandType log_type){
-        this->current_log_type = log_type;
+
+    /**
+     * @brief read log message from UART, call continuously until end of log message is found {looking_for_new_line}
+     * 
+     * @param log_type pass the type of log if this is the start of a new log or std::nullopt if it's part of an existing log
+     */
+    void ServoGarageDoor::read_log_message(std::optional<commandType> log_type){
+        if (log_type.has_value()) {
+            this->current_log_type = log_type.value();
+        }
+        
         char buf[512];
         int32_t avail = this->available();
         if(!this->looking_for_new_line){
             // this is a new log message clear the buffer and reset the index
-            std::fill(this->log_message_buffer, this->log_message_buffer+sizeof(this->log_message_buffer), 0);
+            _ZERO_ARR(this->log_message_buffer, sizeof(this->log_message_buffer));
             this->log_message_index = 0;
         }
 
@@ -173,8 +186,6 @@ namespace servo_garage_door {
         destination[3] = value & 0xFF;
     }
 
-    uint32_t ServoGarageDoor::crc32_(const uint8_t *data, size_t length) { return CRC32::CRC32::calc(data, length); }
-
     void ServoGarageDoor::send_uart_frame_(servoMoveDirection direction, uint32_t steps, uint32_t max_speed, uint32_t acceleration, uint8_t interrupt_pin_function)
     {
         uint8_t frame[UART_FRAME_SIZE]{};
@@ -184,7 +195,7 @@ namespace servo_garage_door {
         write_u32_le_(frame + 6, max_speed);
         write_u32_le_(frame + 10, acceleration);
         frame[14] = interrupt_pin_function;
-        write_u32_msb_(frame + UART_CRC_OFFSET, crc32_(frame, UART_CRC_OFFSET));
+        write_u32_msb_(frame + UART_CRC_OFFSET, CRC32::CRC32::calc(frame, UART_CRC_OFFSET));
 
         memcpy(this->in_flight_command, frame, UART_FRAME_SIZE);
         this->write_array(frame, UART_FRAME_SIZE);
