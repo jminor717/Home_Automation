@@ -1,0 +1,26 @@
+alias: Heat pump - stop after one heating cycle
+description: >-
+  Switch the thermostat off when an active heating cycle becomes idle.
+  Manually select heat mode to start the next cycle. This does not override
+  the thermostat's internal cycling or other schedules and automations.
+triggers:
+  - trigger: state
+    entity_id: climate.t6_pro_z_wave_programmable_thermostat_with_smartstart
+    attribute: hvac_action
+    from: "heating"
+    to: "idle"
+conditions:
+  - condition: state
+    entity_id: climate.t6_pro_z_wave_programmable_thermostat_with_smartstart
+    state: "heat"
+  - condition: state
+    entity_id: climate.t6_pro_z_wave_programmable_thermostat_with_smartstart
+    attribute: hvac_action
+    state: "idle"
+actions:
+  - action: climate.set_hvac_mode
+    target:
+      entity_id: climate.t6_pro_z_wave_programmable_thermostat_with_smartstart
+    data:
+      hvac_mode: "off"
+mode: single
