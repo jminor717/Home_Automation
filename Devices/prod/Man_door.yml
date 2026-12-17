@@ -6,17 +6,19 @@ substitutions:
   eth_mosi: GPIO12
   eth_int: GPIO13
   eth_rst: GPIO14
-  man_door_lock_pin: GPIO18
+  man_door_lock_pin: GPIO17
   touch_pad_pin: GPIO8
 
   scl_pin: GPIO20
   sda_pin: GPIO19
 
+  d_ready_pin: GPIO18
+
 external_components:
   - source:
       type: local
       path: ../../my_components # path relative to Devices folder
-    components: [esp32_touch]
+    components: [esp32_touch,mlx90393]
 
 esphome:
   name: $device_name
@@ -165,26 +167,52 @@ sensor:
     id: mlx
     setup_priority: -100
     x_axis:
-      name: "x"
-      resolution: DIV_2
-      # filters: [*moving_avg, delta: 20.0]
+      id: x_internal
+      resolution: DIV_4
+      filters: [*moving_avg, delta: 20.0]
+      on_raw_value: { then: [ sensor.template.publish: { id: x_pub, state: !lambda "return x;" }] }
     y_axis:
-      name: "y"
-      resolution: DIV_2
-      # filters: [*moving_avg, delta: 20.0]
+      id: y_internal
+      resolution: DIV_4
+      filters: [*moving_avg, delta: 20.0]
+      on_raw_value: { then: [ sensor.template.publish: { id: y_pub, state: !lambda "return x;" }] }
     z_axis:
-      name: "z"
-      resolution: DIV_2
-      # filters: [*moving_avg, delta: 20.0]
+      id: z_internal
+      resolution: DIV_4
+      filters: [*moving_avg, delta: 20.0]
+      on_raw_value: { then: [ sensor.template.publish: { id: z_pub, state: !lambda "return x;" }] }
+              
     address: 0x18
     i2c_id: bus_a
-    update_interval: 1000ms
-    temperature_compensation: true
+    update_interval: 50ms
+    temperature_compensation: false
     gain: 1x
     oversampling: 2
     filter: 6
     hallconf: 0xc
-
+    drdy_pin: $d_ready_pin
+  - platform: template
+    name: "x"
+    id: "x_pub"
+    filters: [*moving_avg, delta: 20.0]
+    unit_of_measurement: "µT"
+    state_class: measurement
+    icon: "mdi:magnet"
+  - platform: template
+    name: "y"
+    id: "y_pub"
+    filters: [*moving_avg, delta: 20.0]
+    unit_of_measurement: "µT"
+    state_class: measurement
+    icon: "mdi:magnet"
+  - platform: template
+    name: "z"
+    id: "z_pub"
+    filters: [*moving_avg, delta: 20.0]
+    unit_of_measurement: "µT"
+    state_class: measurement
+    icon: "mdi:magnet"
+    
 
 
 
