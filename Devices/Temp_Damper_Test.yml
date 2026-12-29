@@ -27,8 +27,8 @@ external_components:
   - source:
       type: local
       path: ../my_components # path relative to Devices folder
-
-
+    components: [stm32_programer_2, hard_stop_damper]
+    # components: [packet_transport, esp32_touch]
 
 #include ""
 #include ""
@@ -105,9 +105,19 @@ time:
   - platform: homeassistant
 
 uart:
-  tx_pin: $uart_tx_pin
-  rx_pin: $uart_rx_pin
-  baud_rate: 9600
+  - id: _uart
+    tx_pin: $uart_tx_pin
+    rx_pin: $uart_rx_pin
+    baud_rate: 9600
+
+  - id: stm32_boot_uart
+    tx_pin: GPIO19
+    rx_pin: GPIO20
+    baud_rate: 115200
+    data_bits: 8
+    parity: EVEN
+    stop_bits: 1
+    rx_buffer_size: 512
 
 i2c:
   - id: bus_a
@@ -133,6 +143,11 @@ button:
         - servo.write:
             id: servo_
             level: !lambda "return 0.5;"
+  - platform: template
+    name: "Flash STM32 firmware"
+    on_press:
+      - stm32_programer_2.flash: stm32_target
+
 
 text_sensor:
   - platform: version
@@ -144,11 +159,14 @@ sensor:
   - { platform: template, id: uptime_days, name: "$device_name uptime", update_interval: 1min, 
         device_class: duration, entity_category: "diagnostic", unit_of_measurement: "d", accuracy_decimals: 2,
         lambda: !lambda "return id(uptime_seconds).state / 86'400;"}
-  - { platform: mhz19, update_interval: 5s, co2: { name: MH-Z19 CO2 Value }, temperature: { name: MH-Z19 Temperature } }
+  - { platform: mhz19, update_interval: 5s, co2: { name: MH-Z19 CO2 Value }, temperature: { name: MH-Z19 Temperature }, uart_id: _uart }
   - { platform: mics_4514, update_interval: 5s, nitrogen_dioxide: { name: Nitrogen Dioxide }, carbon_monoxide: { name: Carbon Monoxide },
         hydrogen: { name: Hydrogen }, ethanol: { name: Ethanol }, methane: { name: Methane }, ammonia: { name: Ammonia } }
-
-
+  - platform: homeassistant
+    id: return_position
+    entity_id: cover.central_return_damper_floor_return_damper
+    attribute: current_position
+    # update_interval: 5s
 
   - { platform: adc, id: servo_potentiometer, name: "A v_meas", pin: $servo_pot_pin, update_interval: 250ms, attenuation: 12db }
 
@@ -180,6 +198,14 @@ cover:
 
 
 
+
+
+stm32_programer_2:
+  id: stm32_target
+  uart_id: stm32_boot_uart
+  file: firmware/stm32.bin # Relative to the ESPHome YAML file
+  boot0_pin: GPIO16
+  nrst_pin: GPIO17
 
 
 
