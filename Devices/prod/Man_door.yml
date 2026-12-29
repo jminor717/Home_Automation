@@ -13,6 +13,12 @@ substitutions:
   sda_pin: GPIO19
 
   d_ready_pin: GPIO18
+  
+  latching_relay_garage_interior_set_pin: GPIO17
+  latching_relay_garage_interior_reset_pin: GPIO16
+
+  latching_relay_garage_exterior_set_pin: GPIO15
+  latching_relay_garage_exterior_reset_pin: GPIO7
 
 external_components:
   - source:
@@ -90,11 +96,44 @@ button:
       then:
         - lambda: id(esp32_touch_pad).reset_benchmark();
 
+
+
 output:
   - platform: ledc
     pin: $man_door_lock_pin
     id: man_door_lock_output
     frequency: 19531Hz
+  - { platform: gpio, id: latching_relay_garage_interior_set, pin: $latching_relay_garage_interior_set_pin }
+  - { platform: gpio, id: latching_relay_garage_interior_reset, pin: $latching_relay_garage_interior_reset_pin }
+  - { platform: gpio, id: latching_relay_garage_exterior_set, pin: $latching_relay_garage_exterior_set_pin }
+  - { platform: gpio, id: latching_relay_garage_exterior_reset, pin: $latching_relay_garage_exterior_reset_pin }
+  - platform: template
+    id: garage_interior_out
+    type: binary
+    write_action:
+      - script.execute:
+          id: latching_relay_control
+          relay_set: !lambda 'return id(latching_relay_garage_interior_set);'
+          relay_reset:  !lambda 'return id(latching_relay_garage_interior_reset);'
+          value: !lambda 'return state;'
+  - platform: template
+    id: garage_exterior_out
+    type: binary
+    write_action:
+      - script.execute:
+          id: latching_relay_control
+          relay_set: !lambda 'return id(latching_relay_garage_exterior_set);'
+          relay_reset:  !lambda 'return id(latching_relay_garage_exterior_reset);'
+          value: !lambda 'return state;'
+
+
+light:
+  - platform: binary
+    name: "Inside Garage"
+    output: garage_interior_out
+  - platform: binary
+    name: "Exterior Garage"
+    output: garage_exterior_out
 
 
 lock:
@@ -118,7 +157,42 @@ script:
     then:
       - delay: 5s
       - lock.lock: man_door_lock
-
+  - id: latching_relay_control
+    parameters:
+      relay_set: 'gpio::GPIOBinaryOutput*'
+      relay_reset: 'gpio::GPIOBinaryOutput*'
+      value: bool
+    mode: restart
+    then:
+      - if:
+          condition:
+            lambda: 'return value;'
+          then: # turn on
+            - lambda: |-
+                relay_reset->turn_off();
+                relay_set->turn_on();
+            - delay: 500ms
+            - lambda: 'relay_set->turn_off();'
+          else: # turn off
+            - lambda: |-
+                relay_set->turn_off();
+                relay_reset->turn_on();
+            - delay: 500ms
+            - lambda: 'relay_reset->turn_off();'
+      # - if:
+      #     condition:
+      #       lambda: 'return state;'
+      #     then: # turn on
+      #       - output.turn_off: latching_relay_garage_interior_reset
+      #       - output.turn_on: latching_relay_garage_interior_set
+      #       - delay: 500ms
+      #       - output.turn_off: latching_relay_garage_interior_set
+      #     else: # turn off
+      #       - logger.log: "Custom light turned OFF"
+      #       - output.turn_off: latching_relay_garage_interior_set
+      #       - output.turn_on: latching_relay_garage_interior_reset
+      #       - delay: 500ms
+      #       - output.turn_off: latching_relay_garage_interior_reset
 
 esp32_touch:
   id: esp32_touch_1
